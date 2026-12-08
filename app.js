@@ -1,6 +1,6 @@
 const STORAGE_KEY = "registro_curso_v1"; // se usa solo para migrar datos viejos una vez
 function academicSettings() {
-  return { parciales: 1, recuperatorios: true, integrador: false, minima: 6, asistencia: true, faltas: 5, ...currentCourse().academicSettings };
+  return { parciales: 1, recuperatorios: true, integrador: true, minima: 6, asistencia: true, faltas: 5, ...currentCourse().academicSettings };
 }
 function attendanceLimitLabel() {
   const c = academicSettings();
@@ -374,7 +374,6 @@ function renderPanel() {
   const total = students.length;
   const conditions = students.map(gradeInfo);
   const al_dia = conditions.filter(s => s.cat === "regular").length;
-  const riesgo = conditions.filter(s => s.cat === "sin_notas").length;
   const libre = conditions.filter(s => s.cat === "libre").length;
 
   const ICON_USERS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.3"/><path d="M3.5 20c0-3.3 2.5-6 6-6s6 2.7 6 6"/><path d="M14.5 14.3c2.2.3 3.9 2.3 3.9 4.7"/></svg>';
@@ -385,7 +384,6 @@ function renderPanel() {
   document.getElementById("stat-grid").innerHTML = `
     <div class="stat-card" data-idx="01"><div class="stat-icon">${ICON_USERS}</div><div><p class="stat-label">Alumnos</p><p class="stat-value">${total}</p></div></div>
     <div class="stat-card success" data-idx="02"><div class="stat-icon">${ICON_CHECK_CIRCLE}</div><div><p class="stat-label">Regulares</p><p class="stat-value">${al_dia}</p></div></div>
-    <div class="stat-card warn" data-idx="03"><div class="stat-icon">${ICON_CLOCK}</div><div><p class="stat-label">Sin condición</p><p class="stat-value">${riesgo}</p></div></div>
     <div class="stat-card danger" data-idx="04"><div class="stat-icon">${ICON_X_CIRCLE}</div><div><p class="stat-label">Libres</p><p class="stat-value">${libre}</p></div></div>
   `;
   renderPanelTable(students);
@@ -446,13 +444,15 @@ function renderPanelTable(students) {
 
 function renderStudentsTable() {
   const students = studentsWithInfo();
+  const reg = students.filter(s => gradeInfo(s).cat === "regular").length;
+  document.getElementById("student-stats").innerHTML = `<div class="stat-card"><div><p class="stat-label">Total de alumnos</p><p class="stat-value">${students.length}</p></div></div><div class="stat-card success"><div><p class="stat-label">Regulares</p><p class="stat-value">${reg}</p></div></div><div class="stat-card danger"><div><p class="stat-label">Libres</p><p class="stat-value">${students.length-reg}</p></div></div>`;
   let html = `<table><thead><tr>
-    <th>Alumno</th><th>Grupo</th><th></th>
+    <th>Alumno</th><th>Grupo</th><th>Condición</th><th></th>
   </tr></thead><tbody>`;
   students.forEach(s => {
     html += `<tr>
       <td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
-      <td>${esc(s.group_name || "Individual")}</td>
+      <td>${esc(s.group_name || "Individual")}</td><td>${gradeSituationCells(gradeInfo(s)).sit}</td>
       <td class="text-center"><button class="link-btn" onclick="deleteStudent(${s.id})">${ICON_TRASH} Eliminar</button></td>
     </tr>`;
   });
@@ -1144,10 +1144,10 @@ document.getElementById("modal-overlay").addEventListener("click", e => {
 function exams() {
   const c = academicSettings(), result = [];
   for (let i = 1; i <= c.parciales; i++) {
-    result.push({key: `p${i}`, label: `Parcial ${i}`, short: `Parcial ${i}`});
-    if (c.recuperatorios) result.push({key: `r${i}`, label: `Recuperatorio ${i}`, short: `Recup. ${i}`});
+    result.push({key: `p${i}`, label: c.parciales === 1 ? "Parcial" : `Parcial ${i}`, short: c.parciales === 1 ? "Parcial" : `Parcial ${i}`});
+    if (c.recuperatorios) result.push({key: `r${i}`, label: c.parciales === 1 ? "Recuperatorio" : `Recuperatorio ${i}`, short: c.parciales === 1 ? "Recuperatorio" : `Recup. ${i}`});
   }
-  if (c.integrador) result.push({key: "pi", label: "Proyecto integrador", short: "Integrador"});
+  if (c.integrador) result.push({key: "pi", label: "Integrador final", short: "Integrador final"});
   return result;
 }
 
@@ -1205,11 +1205,11 @@ function gradeInfo(s) {
     const r = notas[`r${i}`];
     efectiva[`p${i}`] = c.recuperatorios && typeof r === "number" ? r : c.recuperatorios && r === "ausente" && notas[`p${i}`] == null ? "ausente" : notas[`p${i}`];
   }
-  if (c.integrador) efectiva.pi = notas.pi;
+  if (c.integrador && c.parciales === 0) efectiva.pi = notas.pi;
   const values = Object.values(efectiva);
   const alerta = c.asistencia && s.faltas >= c.faltas ? `Libre por faltas (${s.faltas})` : null;
   const cat = alerta || values.some(n => n === "ausente" || (typeof n === "number" && n < c.minima)) ? "libre"
-    : values.length && values.every(n => typeof n === "number" && n >= c.minima) ? "regular" : "sin_notas";
+    : values.length && values.every(n => typeof n === "number" && n >= c.minima) ? "regular" : "libre";
   return { clases, presentes, notas, efectiva, cat, alerta, situacion: cat === "regular" ? "Regular" : cat === "libre" ? "Libre" : "—", pill: cat === "regular" ? "al_dia" : cat === "libre" ? "libre" : "" };
 }
 
@@ -1245,7 +1245,7 @@ function renderNotasSummary() {
   document.getElementById("notas-stats").innerHTML = `
     <div class="stat-card success"><div><p class="stat-label">Regulares</p><p class="stat-value">${count("regular")}</p></div></div>
     <div class="stat-card danger"><div><p class="stat-label">Libres</p><p class="stat-value">${count("libre")}</p></div></div>
-    <div class="stat-card"><div><p class="stat-label">Sin condición</p><p class="stat-value">${count("sin_notas")}</p></div></div>`;
+    <div class="stat-card"><div><p class="stat-label">Alumnos</p><p class="stat-value">${all.length}</p></div></div>`;
 }
 
 function gradeInputHtml(s, exam) {

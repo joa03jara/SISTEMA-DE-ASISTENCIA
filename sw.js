@@ -1,4 +1,4 @@
-const CACHE_NAME = "registro-curso-v11-layout";
+const CACHE_NAME = "registro-curso-v12-horizontal";
 const ASSETS = [
   "./",
   "./index.html",
