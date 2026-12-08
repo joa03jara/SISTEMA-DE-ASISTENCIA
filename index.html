@@ -94,29 +94,13 @@
 
     <section id="view-alumnos" class="view">
       <div class="stat-grid" id="student-stats"></div>
-      <div class="card" style="margin-bottom: 16px;">
-        <details><summary class="bulk-summary">Agregar alumnos desde una lista</summary>
-        <div style="padding: 16px 20px;">
-          <p class="muted small" style="margin: 0 0 10px;">Pega toda la lista de golpe, un alumno por linea (podes copiarla tal cual la tenes escrita a mano, con o sin numeros adelante).</p>
-          <textarea id="bulk-students" class="bulk-textarea" placeholder="Ana Torres&#10;Lucas Fernandez&#10;Martina Gomez&#10;..."></textarea>
-          <div style="display:flex; justify-content:flex-end; margin-top:10px;">
-            <button class="btn btn-accent" id="btn-bulk-add"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Agregar toda la lista</button>
-          </div>
-        </div></details>
-      </div>
+      <div hidden><textarea id="bulk-students"></textarea><button id="btn-bulk-add"></button><input id="new-student-name"><button id="btn-add-student"></button></div>
       <div class="card">
-        <div class="card-head">
-          <h2>Alumnos</h2>
-          <div class="card-head-actions">
-            <input type="text" id="new-student-name" placeholder="Nombre y apellido" class="input-inline">
-            <button class="btn btn-accent" id="btn-add-student"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Agregar alumno</button>
-          </div>
-        </div>
-        <div class="roster-tools">            <select id="notas-filter" class="input-inline" style="padding:9px 10px;">
+        <div class="roster-tools"><button class="btn" onclick="addRosterModal(true)">+ Importar lista</button>            <select id="notas-filter" class="input-inline" style="padding:9px 10px;">
               <option value="todos">Todos</option>
               <option value="regular">Regulares</option><option value="libre">Libres</option>
             </select>
-            <div class="search-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted); flex-shrink:0;"><circle cx="10.5" cy="10.5" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></svg><input type="text" id="search-notas" placeholder="Buscar alumno..."></div></div><div class="table-wrap" id="table-alumnos"></div>
+            <div class="search-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted); flex-shrink:0;"><circle cx="10.5" cy="10.5" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></svg><input type="text" id="search-notas" placeholder="Buscar alumno..."></div><button class="btn btn-accent" onclick="addRosterModal(false)">+ Agregar alumno</button></div><div class="table-wrap" id="table-alumnos"></div>
       </div>
     </section>
 

@@ -424,7 +424,8 @@ function renderPanelTable(students) {
 
   const porFaltas = students.filter(s => s.status !== "al_dia").sort((x, y) => y.faltas - x.faltas);
   const conAlerta = students.map(s => ({ s, gi: gradeInfo(s) })).filter(x => x.gi.alerta);
-  const dates = Object.keys(currentCourse().attendance).sort();
+  const allDates = Object.keys(currentCourse().attendance).sort();
+  const dates = pageSlice("dates", allDates, renderAttendanceHistory, 0);
   const sinRegistro = students.map(s => ({ s, cov: attendanceCoverage(s.id) })).filter(x => x.cov.missing > 0).sort((x, y) => y.cov.missing - x.cov.missing);
   const tpsPend = students.filter(s => s.tpTotal > 0 && s.tpStatus !== "al_dia").sort((x, y) => (x.tpDone - x.tpTotal) - (y.tpDone - y.tpTotal));
 
@@ -576,9 +577,9 @@ function renderAttendanceHistory() {
   });
   html += '<th class="text-center">Faltas</th></tr></thead><tbody>';
 
-  students.forEach(s => {
+  pageSlice("history", students, renderAttendanceHistory, 42).forEach(s => {
     html += `<tr><td class="sticky-col"><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar al_dia">${initials(s.name)}</div>${esc(s.name)}</div></td>`;
-    let faltas = 0;
+    let faltas = allDates.filter(d => currentCourse().attendance[d][s.id] === false).length;
     dates.forEach(date => {
       const dayRecord = currentCourse().attendance[date];
       const hasRecord = Object.prototype.hasOwnProperty.call(dayRecord, s.id);
@@ -586,7 +587,6 @@ function renderAttendanceHistory() {
       if (!hasRecord) {
         mark = `<span class="hist-mark" style="background:var(--surface-2); color:var(--text-muted);" title="Sin marcar: toca para marcar">&mdash;</span>`;
       } else if (dayRecord[s.id] === false) {
-        faltas++;
         mark = `<span class="hist-mark absent">${ICON_X}</span>`;
       } else {
         mark = `<span class="hist-mark present">${ICON_CHECK}</span>`;
@@ -657,9 +657,9 @@ function renderAttendanceList() {
   const absent = students.filter(s=>selected[s.id]===false).length;
   document.getElementById("attendance-summary").innerHTML = `<div><small>Alumnos</small><strong>${students.length}</strong></div><div class="att-green"><small>Presentes</small><strong>${count}</strong></div><div><small>${saved ? "Ausentes" : "Sin marcar / ausentes"}</small><strong>${saved ? absent : students.length-count}</strong></div>`;
   document.getElementById("attendance-hint").textContent = saved ? "Registro guardado. Podés corregirlo y volver a guardar." : "Marcá solo a quienes están presentes. Al guardar, los demás quedarán ausentes.";
-  document.getElementById("attendance-list").innerHTML = students.length ? students.map((s,i)=>{
+  document.getElementById("attendance-list").innerHTML = students.length ? pageSlice("attendance", students, renderAttendanceList, 44).map((s,i)=>{
     const v=selected[s.id], state=v===true?"present":v===false?"absent":"unset";
-    return `<div class="attendance-row" data-id="${s.id}" data-state="${state}"><div class="attendance-name"><span class="att-number">${i+1}</span><div class="avatar al_dia">${initials(s.name)}</div>${esc(s.name)}</div><button class="toggle-btn present ${v===true?'active':''} ${saved&&v===false?'att-absent':''}" aria-pressed="${v===true}" onclick="toggleAttendance(${s.id})">${v===true?ICON_CHECK+' Presente':saved&&v===false?'Ausente · marcar presente':'Marcar presente'}</button></div>`;
+    return `<div class="attendance-row" data-id="${s.id}" data-state="${state}"><div class="attendance-name"><span class="att-number">${pageOffset("attendance")+i+1}</span><div class="avatar al_dia">${initials(s.name)}</div>${esc(s.name)}</div><button class="toggle-btn present ${v===true?'active':''} ${saved&&v===false?'att-absent':''}" aria-pressed="${v===true}" onclick="toggleAttendance(${s.id})">${v===true?ICON_CHECK+' Presente':saved&&v===false?'Ausente · marcar presente':'Marcar presente'}</button></div>`;
   }).join("") : emptyState("Todavía no hay alumnos cargados.");
 }
 function toggleAttendance(id) {
@@ -727,13 +727,13 @@ function renderTpList() {
     .map(g => ({ g, members: currentCourse().students.filter(s => s.groupId === g.id) }))
     .filter(x => x.members.length);
 
-  const toolbar = currentCourse().tps.length > 1 ? `
+  const toolbar = false ? `
     <div class="tp-toolbar">
       <button class="tp-toolbar-btn" onclick="setAllTps(true)">Expandir todos</button>
       <button class="tp-toolbar-btn" onclick="setAllTps(false)">Contraer todos</button>
     </div>` : "";
 
-  container.innerHTML = toolbar + currentCourse().tps.map(tp => {
+  container.innerHTML = toolbar + pageSlice("tps", currentCourse().tps, renderTpList, 55, openTps.size ? 1 : undefined).map(tp => {
     const isOpen = openTps.has(tp.id);
     // Resumen para el encabezado: cuantas "entregas" (grupos + individuales) estan completas
     const units = groupsWithMembers.length + individuals.length;
@@ -784,10 +784,13 @@ function renderTpList() {
       </div>
     </div>`;
   }).join("");
+  const memberBox=container.querySelector(".tp-block.open .tp-members");
+  if(memberBox){const nodes=Array.from(memberBox.children);const shown=pageSlice("deliveries",nodes,renderTpList,54,Math.max(1,Math.floor((innerHeight-container.getBoundingClientRect().top-150)/54)));nodes.forEach(n=>{n.hidden=!shown.includes(n);});}
+  else document.getElementById("pager-deliveries")?.remove();
 }
 
 function toggleTpOpen(tpId) {
-  if (openTps.has(tpId)) openTps.delete(tpId); else openTps.add(tpId);
+  if (openTps.has(tpId)) openTps.delete(tpId); else { openTps.clear(); openTps.add(tpId); const idx=currentCourse().tps.findIndex(t=>t.id===tpId); pages.tps={page:idx,size:1}; }
   renderTpList();
 }
 
@@ -842,7 +845,7 @@ function renderGroupPicker() {
   const available = currentCourse().students.filter(s => !grouped.has(s.id));
   const picker = document.getElementById("group-picker");
   if (!available.length) { picker.innerHTML = emptyState("Todos los alumnos ya estan en un grupo, o todavia no cargaste alumnos."); return; }
-  picker.innerHTML = available.map(s => `
+  picker.innerHTML = pageSlice("picker", available, renderGroupPicker, 0, 6).map(s => `
     <div class="pick-chip ${selectedPick.includes(s.id) ? "selected" : ""}" onclick="togglePick(${s.id})">
       <span class="pick-chip-box">&#10003;</span>${esc(s.name)}
     </div>
@@ -862,7 +865,7 @@ function togglePick(id) {
 function renderGroupList() {
   const list = document.getElementById("group-list");
   if (!currentCourse().groups.length) { list.innerHTML = emptyState("Todavia no armaste grupos."); return; }
-  list.innerHTML = currentCourse().groups.map(g => {
+  list.innerHTML = pageSlice("groups", currentCourse().groups, renderGroupList, 90, Math.max(1,Math.floor((innerHeight-400)/100))).map(g => {
     const members = currentCourse().students.filter(s => s.groupId === g.id);
     return `
     <div class="group-card">
@@ -1268,7 +1271,8 @@ function notaCardHtml(s, gi) {
 function renderNotasTable() {
   const container = document.getElementById("table-alumnos");
   if (!currentCourse().students.length) { container.innerHTML = emptyState("Todavia no cargaste alumnos. Anda a la seccion Alumnos para empezar."); return; }
-  const rows = notasRows();
+  const allRows = notasRows();
+  const rows = pageSlice("roster", allRows, renderNotasTable, notasCompact.matches?250:43);
   if (!rows.length) { container.innerHTML = emptyState("No hay alumnos que coincidan con el filtro."); return; }
 
   if (notasCompact.matches) {
@@ -1277,14 +1281,14 @@ function renderNotasTable() {
   }
 
   let html = `<table><thead><tr>
-    <th>Alumno</th><th class="text-center">Faltas</th><th class="text-center">TP</th>
+    <th>N.º</th><th>Alumno</th><th class="text-center">Faltas</th><th class="text-center">TP</th>
     ${exams().map(e => `<th class="text-center">${e.short}</th>`).join("")}
     <th class="text-center">Condición</th><th>Acciones</th>
   </tr></thead><tbody>`;
-  rows.forEach(({ s, gi }) => {
+  rows.forEach(({ s, gi }, index) => {
     const cells = gradeSituationCells(gi);
     html += `<tr id="nota-row-${s.id}" class="${gi.alerta ? "row-alerta" : ""}">
-      <td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
+      <td>${pageOffset("roster")+index+1}</td><td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
       <td class="text-center">${s.faltas}</td><td class="text-center">${s.tpDone}/${s.tpTotal}</td>
       ${exams().map(e => gradeCellHtml(s, e)).join("")}
       <td class="text-center" data-role="sit">${cells.sit}</td><td><button class="link-btn" onclick="editRosterName(${s.id})">Editar</button> <button class="link-btn" onclick="deleteStudent(${s.id})">${ICON_TRASH} Eliminar</button></td>
@@ -1574,9 +1578,38 @@ async function saveAcademicSettings() {
 function editRosterName(id) {
   const student = currentCourse().students.find(s => s.id === id);
   if (!student) return;
-  const value = prompt("Apellido y nombre del alumno", student.name);
-  if (value === null || !value.trim()) return;
-  const name = value.trim();
-  if (currentCourse().students.some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) { showToast("Ya existe un alumno con ese nombre", "error"); return; }
-  student.name = name; saveData(); renderStudentsTable();
+  openForm("Editar alumno", "Modificá el apellido y nombre completo.", student.name, false, value => {
+    const name=value.trim();
+    if(currentCourse().students.some(s=>s.id!==id && s.name.toLowerCase()===name.toLowerCase())) {showToast("Ya existe un alumno con ese nombre", "error");return false;}
+    student.name=name;saveData();renderStudentsTable();return true;
+  });
 }
+
+// V9: paginación por vista, independiente de los datos académicos.
+const pages = Object.create(null);
+function pageOffset(key){const p=pages[key];return p?p.page*p.size:0;}
+function pageSlice(key, items, render, rowHeight, fixed){
+  const ids={roster:'table-alumnos',attendance:'attendance-list',history:'table-historial',dates:'table-historial',tps:'tp-list',deliveries:'tp-list',picker:'group-picker',groups:'group-list'};
+  const host=document.getElementById(ids[key]);
+  const old=pages[key]||{page:0,size:1};
+  const top=host.getBoundingClientRect().top;
+  const size=fixed|| (key==='dates'?Math.max(1,Math.floor((innerWidth-330)/75)):Math.max(1,Math.floor((innerHeight-(top>0?top:300)-(key==='attendance'?110:key==='history'?125:65))/rowHeight)));
+  const total=Math.max(1,Math.ceil(items.length/size));
+  const page=Math.min(old.page,total-1);pages[key]={page,size};
+  let bar=document.getElementById('pager-'+key);
+  if(!bar){bar=document.createElement('div');bar.id='pager-'+key;bar.className='v9-pager';host.after(bar);}
+  bar.replaceChildren();
+  const label=document.createElement('span');label.textContent=`${key==='dates'?'Fechas · ':''}${items.length?page*size+1:0} a ${Math.min((page+1)*size,items.length)} de ${items.length}`;bar.append(label);
+  const add=(label,n,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.className='btn '+(n===page?'btn-accent':'');b.onclick=()=>{pages[key].page=n;render();};bar.append(b);};
+  add('‹',page-1,page===0);for(let n=Math.max(0,Math.min(page-2,total-5));n<Math.min(total,Math.max(5,page+3));n++)add(String(n+1),n);add('›',page+1,page===total-1);
+  bar.hidden=items.length===0;
+  return items.slice(page*size,(page+1)*size);
+}
+function openForm(title,description,value,multi,submit){
+  const box=document.getElementById('modal-content');
+  box.innerHTML=`<div class="v9-form"><button class="modal-close" onclick="closeModal()" aria-label="Cerrar">×</button><h2>${esc(title)}</h2><p class="muted">${esc(description)}</p><form><label for="v9-field">${multi?'Lista de alumnos':'Apellido y nombre'}</label>${multi?'<textarea id="v9-field" rows="5" class="bulk-textarea" required></textarea>':'<input id="v9-field" class="input-inline" required>'}<div class="confirm-actions"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn btn-accent" type="submit">Guardar cambios</button></div></form></div>`;
+  const field=box.querySelector('#v9-field');field.value=value;box.querySelector('form').onsubmit=e=>{e.preventDefault();if(field.value.trim()&&submit(field.value)!==false)closeModal();};document.getElementById('modal-overlay').classList.remove('hidden');field.focus();
+}
+function addRosterModal(multi){openForm(multi?'Importar lista':'Agregar alumno',multi?'Pegá un alumno por línea.':'Ingresá el apellido y nombre completo.','',multi,value=>{const input=document.getElementById(multi?'bulk-students':'new-student-name');input.value=value;document.getElementById(multi?'btn-bulk-add':'btn-add-student').click();return true;});}
+
+let resizeV9;window.addEventListener('resize',()=>{clearTimeout(resizeV9);resizeV9=setTimeout(()=>{if(!data||document.getElementById('app-root').classList.contains('hidden'))return;if(view==='alumnos')renderStudentsTable();if(view==='asistencia'){renderAttendanceList();renderAttendanceHistory();}if(view==='tps')renderTpList();if(view==='grupos'){renderGroupPicker();renderGroupList();}},150);});
