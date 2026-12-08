@@ -121,7 +121,7 @@ function showApp() {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app-root").classList.remove("hidden");
   renderCourseSelect();
-  renderPanel();
+  switchView("alumnos");
 }
 
 function showLogin() {
@@ -340,6 +340,7 @@ const titles = {
 function switchView(v) {
   if (v === "panel" || v === "notas") v = "alumnos";
   view = v;
+  window.scrollTo(0, 0);
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === (v === "grupos" ? "tps" : v)));
   document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
   document.getElementById(`view-${v}`).classList.remove("hidden");
