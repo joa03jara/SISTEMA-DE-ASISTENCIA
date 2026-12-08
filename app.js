@@ -1548,6 +1548,7 @@ async function deleteCourse(id) {
 // El arranque real pasa por auth.onAuthStateChanged (ver arriba):
 // muestra el login o carga los datos y recien ahi pinta el panel.
 function openAcademicSettings() {
+  closeMobileMenu();
   const c = academicSettings();
   document.getElementById("modal-content").innerHTML = `<button class="modal-close" onclick="closeModal()">Cerrar</button><h2>Configuración académica</h2><p class="muted small">${esc(data.courses.find(x=>x.id===data.currentCourseId).name)}</p>
   <div style="display:grid;gap:12px;margin:16px 0">
@@ -1559,11 +1560,20 @@ function openAcademicSettings() {
   <label>Queda libre al alcanzar <input id="cfg-f" class="input-inline" type="number" min="1" value="${c.faltas}"> faltas</label>
   <p class="muted small">Las evaluaciones desactivadas se ocultan sin borrar sus notas.</p>
   <button class="btn btn-accent" onclick="saveAcademicSettings()">Guardar configuración</button></div>`;
+  document.getElementById("modal-overlay").classList.remove("hidden");
 }
-function saveAcademicSettings() {
+async function saveAcademicSettings() {
   const el = id => document.getElementById(id);
   const p = Number(el("cfg-p").value), n = Number(el("cfg-n").value), f = Number(el("cfg-f").value);
   if (!el("cfg-p").value || !Number.isInteger(p) || p<0 || p>10 || !Number.isFinite(n) || n<1 || n>10 || !Number.isInteger(f) || f<1) { showToast("Revisá los valores de configuración", "error"); return; }
   currentCourse().academicSettings = {parciales:p, minima:n, faltas:f, recuperatorios:el("cfg-r").checked, integrador:el("cfg-i").checked, asistencia:el("cfg-a").checked};
-  saveData(); closeModal(); renderCourseSelect(); switchView(view); showToast("Configuración guardada", "success");
+  const button = document.querySelector('#modal-content button[onclick="saveAcademicSettings()"]');
+  if (button) button.disabled = true;
+  try {
+    if (!currentUser) throw new Error("Sin sesión");
+    await docRef(currentUser.uid).set(data);
+    closeModal(); renderCourseSelect(); switchView(view); showToast("Configuración guardada", "success");
+  } catch (error) {
+    showToast("No se pudo confirmar el guardado. Revisá la conexión e intentá nuevamente.", "error");
+  } finally { if (button) button.disabled = false; }
 }
