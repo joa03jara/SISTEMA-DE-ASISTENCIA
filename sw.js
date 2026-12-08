@@ -1,4 +1,4 @@
-const CACHE_NAME = "registro-curso-v6";
+const CACHE_NAME = "registro-curso-v8-aula";
 const ASSETS = [
   "./",
   "./index.html",
@@ -33,6 +33,7 @@ self.addEventListener("activate", (event) => {
 // Estrategia: intenta traer la version mas nueva de internet primero.
 // Si no hay conexion (aula sin wifi), usa la copia guardada.
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   event.respondWith(
     fetch(event.request, { cache: "no-cache" }) // no-cache: siempre revalida con el servidor, sin usar la copia del navegador
       .then((response) => {

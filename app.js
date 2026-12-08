@@ -1,5 +1,11 @@
 const STORAGE_KEY = "registro_curso_v1"; // se usa solo para migrar datos viejos una vez
-const LIMITE_FALTAS = 5;
+function academicSettings() {
+  return { parciales: 1, recuperatorios: true, integrador: false, minima: 6, asistencia: true, faltas: 5, ...currentCourse().academicSettings };
+}
+function attendanceLimitLabel() {
+  const c = academicSettings();
+  return c.asistencia ? `Límite: ${c.faltas} faltas` : "Asistencia no obligatoria";
+}
 
 const firebaseConfig = {
   apiKey: "AIzaSyD5epR2sf2Zw78330fCPOgDGTzeHi5KJVI",
@@ -176,8 +182,8 @@ function faltasFor(studentId) {
 }
 
 function statusFor(faltas) {
-  if (faltas >= LIMITE_FALTAS) return "libre";
-  if (faltas >= LIMITE_FALTAS - 2) return "riesgo";
+  const c = academicSettings();
+  if (c.asistencia && faltas >= c.faltas) return "libre";
   return "al_dia";
 }
 
@@ -306,7 +312,7 @@ function showConfirm(message, okLabel = "Eliminar") {
 
 // ---------- Navigation ----------
 
-document.querySelectorAll(".nav-item").forEach(btn => {
+document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
   btn.addEventListener("click", () => {
     switchView(btn.dataset.view);
     closeMobileMenu();
@@ -366,9 +372,10 @@ document.getElementById("max-group-size").addEventListener("change", e => {
 function renderPanel() {
   const students = studentsWithInfo();
   const total = students.length;
-  const al_dia = students.filter(s => s.status === "al_dia").length;
-  const riesgo = students.filter(s => s.status === "riesgo").length;
-  const libre = students.filter(s => s.status === "libre").length;
+  const conditions = students.map(gradeInfo);
+  const al_dia = conditions.filter(s => s.cat === "regular").length;
+  const riesgo = conditions.filter(s => s.cat === "sin_notas").length;
+  const libre = conditions.filter(s => s.cat === "libre").length;
 
   const ICON_USERS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.3"/><path d="M3.5 20c0-3.3 2.5-6 6-6s6 2.7 6 6"/><path d="M14.5 14.3c2.2.3 3.9 2.3 3.9 4.7"/></svg>';
   const ICON_CHECK_CIRCLE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.6 2.6L16.2 9"/></svg>';
@@ -377,8 +384,8 @@ function renderPanel() {
 
   document.getElementById("stat-grid").innerHTML = `
     <div class="stat-card" data-idx="01"><div class="stat-icon">${ICON_USERS}</div><div><p class="stat-label">Alumnos</p><p class="stat-value">${total}</p></div></div>
-    <div class="stat-card success" data-idx="02"><div class="stat-icon">${ICON_CHECK_CIRCLE}</div><div><p class="stat-label">Al dia</p><p class="stat-value">${al_dia}</p></div></div>
-    <div class="stat-card warn" data-idx="03"><div class="stat-icon">${ICON_CLOCK}</div><div><p class="stat-label">En riesgo</p><p class="stat-value">${riesgo}</p></div></div>
+    <div class="stat-card success" data-idx="02"><div class="stat-icon">${ICON_CHECK_CIRCLE}</div><div><p class="stat-label">Regulares</p><p class="stat-value">${al_dia}</p></div></div>
+    <div class="stat-card warn" data-idx="03"><div class="stat-icon">${ICON_CLOCK}</div><div><p class="stat-label">Sin condición</p><p class="stat-value">${riesgo}</p></div></div>
     <div class="stat-card danger" data-idx="04"><div class="stat-icon">${ICON_X_CIRCLE}</div><div><p class="stat-label">Libres</p><p class="stat-value">${libre}</p></div></div>
   `;
   renderPanelTable(students);
@@ -422,9 +429,9 @@ function renderPanelTable(students) {
   const tpsPend = students.filter(s => s.tpTotal > 0 && s.tpStatus !== "al_dia").sort((x, y) => (x.tpDone - x.tpTotal) - (y.tpDone - y.tpTotal));
 
   box.innerHTML = `<div class="attention-grid">
-    ${attentionCard("Faltas", `Alumnos en riesgo o libres (limite: ${LIMITE_FALTAS} faltas). Se cargan en Asistencia.`, porFaltas,
+    ${attentionCard("Faltas", `${attendanceLimitLabel()}. Se cargan en Asistencia.`, porFaltas,
       s => row(s, `<span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"} &middot; ${statusLabel(s.status)}</span>`))}
-    ${attentionCard("Notas a revisar", "Tienen nota cargada pero no asistieron o estan libres. Se cargan en Notas.", conAlerta,
+    ${attentionCard("Notas a revisar", "Alumnos libres por asistencia obligatoria.", conAlerta,
       ({ s, gi }) => row(s, `<span class="status-pill libre">${esc(gi.alerta)}</span>`))}
     ${attentionCard("Asistencia incompleta", dates.length ? `Primera clase registrada: ${formatDateShort(dates[0])} (${dates.length} clases en total). Estos alumnos no tienen asistencia en todas; seguramente los agregaste despues.` : "Todavia no tomaste asistencia.", sinRegistro,
       ({ s, cov }) => row(s, cov.first && cov.missingAfter === 0
@@ -548,7 +555,7 @@ function weekdayOf(dateStr) {
   return new Date(y, m - 1, d).getDay(); // 0 domingo ... 6 sabado
 }
 
-const DIAS_CLASE = [3, 5]; // miercoles y viernes
+
 function dayShort(dateStr) {
   return ["Dom", "Lun", "Mar", "Mie", "Jue", "Vie", "Sab"][weekdayOf(dateStr)];
 }
@@ -571,7 +578,7 @@ function renderAttendanceHistory() {
   let html = '<div class="history-table-wrap"><table class="history-table"><thead><tr>';
   html += '<th class="sticky-col">Alumno</th>';
   dates.forEach(date => {
-    const odd = !DIAS_CLASE.includes(weekdayOf(date));
+    const odd = false;
     html += `<th class="date-col text-center ${odd ? "odd-day" : ""}" title="${odd ? "No es miercoles ni viernes: tocá el lapiz para corregir la fecha. " : ""}Toca la fecha para editar ese dia">
       <span onclick="goToDate('${date}')">${dayShort(date)}<br>${formatDateShort(date)}</span>
       <button class="hist-date-del edit" title="Cambiar la fecha de este dia" onclick="event.stopPropagation(); openMoveDate('${date}')">${ICON_PENCIL}</button>
@@ -628,7 +635,7 @@ function moveAttendanceDate(oldDate) {
   if (att[newDate]) { showToast("Ya hay asistencia cargada ese dia. Elegi otra fecha o eliminala primero.", "error"); return; }
   att[newDate] = att[oldDate];
   delete att[oldDate];
-  if (pendingAttendance[oldDate]) { pendingAttendance[newDate] = pendingAttendance[oldDate]; delete pendingAttendance[oldDate]; }
+  delete attendanceDrafts()[oldDate]; delete attendanceDrafts()[newDate];
   saveData();
   closeModal();
   showToast(`Asistencia pasada al ${dayShort(newDate)} ${formatDateShort(newDate)}`, "success");
@@ -638,86 +645,79 @@ async function deleteAttendanceDate(date) {
   const ok = await showConfirm(`Eliminar toda la asistencia del ${formatDateShort(date)}? Esto no se puede deshacer.`);
   if (!ok) return;
   delete currentCourse().attendance[date];
+  delete attendanceDrafts()[date];
   saveData();
   renderAttendanceHistory();
   showToast("Se elimino la asistencia de ese dia", "success");
 }
 
-const pendingAttendance = {}; // { fecha: { alumnoId: true/false } } -- borrador sin guardar, sobrevive a cambiar de seccion
-
+const pendingAttendance = Object.create(null);
+function attendanceDrafts() {
+  const key = `${currentUser?.uid || "local"}:${data.currentCourseId}`;
+  return pendingAttendance[key] ||= Object.create(null);
+}
+function attendanceSelection(date) {
+  return attendanceDrafts()[date] || currentCourse().attendance[date] || {};
+}
 function renderAttendanceList() {
   const date = document.getElementById("attendance-date").value;
-  const dayRecord = currentCourse().attendance[date] || {};
-  const pending = pendingAttendance[date] || {};
-  const list = document.getElementById("attendance-list");
-  if (!currentCourse().students.length) { list.innerHTML = emptyState("Todavia no hay alumnos cargados."); return; }
-
-  list.innerHTML = currentCourse().students
-    .slice()
-    .sort((a, b) => a.name.localeCompare(b.name, "es"))
-    .map(s => {
-      const existing = pending[s.id] !== undefined ? pending[s.id] : dayRecord[s.id]; // true, false, o undefined (sin marcar)
-      const state = existing === true ? "present" : existing === false ? "absent" : "unset";
-      return `
-      <div class="attendance-row" data-id="${s.id}" data-state="${state}">
-        <div class="attendance-name"><div class="avatar al_dia">${initials(s.name)}</div>${esc(s.name)}</div>
-        <div class="toggle-group">
-          <button class="toggle-btn present ${existing === true ? "active" : ""}" onclick="setPresent(${s.id}, true)">${ICON_CHECK} Presente</button>
-          <button class="toggle-btn absent ${existing === false ? "active" : ""}" onclick="setPresent(${s.id}, false)">${ICON_X} Ausente</button>
-        </div>
-      </div>`;
-    }).join("");
+  const selected = attendanceSelection(date);
+  const saved = !!currentCourse().attendance[date] && !attendanceDrafts()[date];
+  const students = currentCourse().students.slice().sort((a,b)=>a.name.localeCompare(b.name,"es"));
+  const count = students.filter(s=>selected[s.id]===true).length;
+  const absent = students.filter(s=>selected[s.id]===false).length;
+  document.getElementById("attendance-summary").innerHTML = `<div><small>Alumnos</small><strong>${students.length}</strong></div><div class="att-green"><small>Presentes</small><strong>${count}</strong></div><div><small>${saved ? "Ausentes" : "Sin marcar / ausentes"}</small><strong>${saved ? absent : students.length-count}</strong></div>`;
+  document.getElementById("attendance-hint").textContent = saved ? "Registro guardado. Podés corregirlo y volver a guardar." : "Marcá solo a quienes están presentes. Al guardar, los demás quedarán ausentes.";
+  document.getElementById("attendance-list").innerHTML = students.length ? students.map((s,i)=>{
+    const v=selected[s.id], state=v===true?"present":v===false?"absent":"unset";
+    return `<div class="attendance-row" data-id="${s.id}" data-state="${state}"><div class="attendance-name"><span class="att-number">${i+1}</span><div class="avatar al_dia">${initials(s.name)}</div>${esc(s.name)}</div><button class="toggle-btn present ${v===true?'active':''} ${saved&&v===false?'att-absent':''}" aria-pressed="${v===true}" onclick="toggleAttendance(${s.id})">${v===true?ICON_CHECK+' Presente':saved&&v===false?'Ausente · marcar presente':'Marcar presente'}</button></div>`;
+  }).join("") : emptyState("Todavía no hay alumnos cargados.");
 }
-
-// Marca a un alumno en una fecha: true = presente, false = ausente, null = sin marca
-function setMark(studentId, date, value) {
-  const att = currentCourse().attendance;
-  if (!att[date]) att[date] = {};
-  if (value === null) delete att[date][studentId];
-  else att[date][studentId] = value;
-  if (!Object.keys(att[date]).length) delete att[date]; // un dia sin ninguna marca deja de existir
+function toggleAttendance(id) {
+  const date=document.getElementById("attendance-date").value;
+  if(!date) return;
+  const old=attendanceSelection(date);
+  attendanceDrafts()[date]={...old,[id]:old[id]!==true};
+  renderAttendanceList();
+}
+function markAllAttendance(present) {
+  const date=document.getElementById("attendance-date").value;
+  if(!date) return;
+  attendanceDrafts()[date]=Object.fromEntries(currentCourse().students.map(s=>[s.id,present]));
+  renderAttendanceList();
+}
+function setMark(studentId,date,value) {
+  if(typeof value!=="boolean") return;
+  const att=currentCourse().attendance;
+  if(!att[date]) return;
+  att[date][studentId]=value;
+  delete attendanceDrafts()[date];
   saveData();
 }
-
-// sin marca -> presente -> ausente -> sin marca
-function cycleMark(studentId, date) {
-  const cur = (currentCourse().attendance[date] || {})[studentId];
-  setMark(studentId, date, cur === undefined ? true : cur === true ? false : null);
+function cycleMark(studentId,date) {
+  const cur=(currentCourse().attendance[date]||{})[studentId];
+  setMark(studentId,date,cur!==true);
   renderAttendanceHistory();
 }
-
-function setPresent(id, present) {
-  const date = document.getElementById("attendance-date").value;
-  if (!pendingAttendance[date]) pendingAttendance[date] = {};
-  pendingAttendance[date][id] = present;
-  const row = document.querySelector(`.attendance-row[data-id="${id}"]`);
-  row.dataset.state = present ? "present" : "absent";
-  row.querySelector(".present").classList.toggle("active", present);
-  row.querySelector(".absent").classList.toggle("active", !present);
-}
-
-document.getElementById("btn-save-attendance").addEventListener("click", debounceClick(() => {
-  const date = document.getElementById("attendance-date").value;
-  if (!date) { showToast("Elegi una fecha", "error"); return; }
-  const rows = document.querySelectorAll(".attendance-row");
-  if (!rows.length) { showToast("Todavia no hay alumnos cargados.", "error"); return; }
-
-  const toSave = {};
-  rows.forEach(row => {
-    const id = Number(row.dataset.id);
-    const state = row.dataset.state;
-    if (state === "unset") return; // no se toco: no se guarda nada para este alumno en este dia
-    toSave[id] = state === "present";
-  });
-
-  if (Object.keys(toSave).length === 0) { showToast("Marca presente o ausente para al menos un alumno", "error"); return; }
-
-  if (!currentCourse().attendance[date]) currentCourse().attendance[date] = {};
-  Object.assign(currentCourse().attendance[date], toSave);
-  delete pendingAttendance[date]; // ya quedo guardado de verdad, el borrador ya no hace falta
-  saveData();
-  showToast("Asistencia guardada", "success");
-}));
+let attendanceSaving=false;
+document.getElementById("btn-save-attendance").addEventListener("click", async ()=>{
+  if(attendanceSaving) return;
+  const date=document.getElementById("attendance-date").value;
+  if(!date || !currentCourse().students.length) {showToast("Elegí una fecha y cargá alumnos.","error");return;}
+  const course=currentCourse(), selected=attendanceSelection(date);
+  const record=Object.fromEntries(course.students.map(s=>[s.id,selected[s.id]===true]));
+  const count=Object.values(record).filter(Boolean).length;
+  attendanceSaving=true;
+  try {
+    if(!await showConfirm(`Guardar ${formatDateShort(date)}: ${count} presentes y ${Object.keys(record).length-count} ausentes?`,"Guardar asistencia")) return;
+    if(!data || currentCourse()!==course) return;
+    course.attendance[date]={...course.attendance[date],...record};
+    delete attendanceDrafts()[date];
+    saveData();
+    renderAttendanceList();
+    showToast("Asistencia registrada", "success");
+  } finally {attendanceSaving=false;}
+});
 
 // ---------- TPs ----------
 
@@ -1061,12 +1061,12 @@ function profileAttendanceHtml(s) {
       <div class="mark-btns">
         <button class="mark-btn present ${v === true ? "active" : ""}" onclick="profileSetMark(${s.id}, '${d}', true)">${ICON_CHECK} Fue</button>
         <button class="mark-btn absent ${v === false ? "active" : ""}" onclick="profileSetMark(${s.id}, '${d}', false)">${ICON_X} No fue</button>
-        <button class="mark-btn none ${v === undefined ? "active" : ""}" onclick="profileSetMark(${s.id}, '${d}', null)" title="Sin marcar">&mdash;</button>
+
       </div>
     </div>`;
   }).join("");
   return `<p style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-secondary); margin: 0 0 6px;">Asistencia por clase</p>
-    <p class="muted small" style="margin:0 0 8px;">Marca si fue o no a cada clase. "&mdash;" deja la clase sin marcar.</p>
+    <p class="muted small" style="margin:0 0 8px;">Corregí la presencia o ausencia de cada clase registrada.</p>
     <div class="mark-list">${rows}</div>
     <div style="height:18px;"></div>`;
 }
@@ -1093,7 +1093,7 @@ function openProfile(id) {
       </div>
     </div>
     <div class="mini-stats">
-      <div class="mini-stat"><p class="mini-stat-label">Faltas</p><p class="mini-stat-value">${s.faltas} de ${LIMITE_FALTAS}</p></div>
+      <div class="mini-stat"><p class="mini-stat-label">Faltas</p><p class="mini-stat-value">${s.faltas}${academicSettings().asistencia ? ` de ${academicSettings().faltas}` : ""}</p></div>
       <div class="mini-stat"><p class="mini-stat-label">Estado</p><p class="mini-stat-value"><span class="status-pill ${s.status}">${statusLabel(s.status)}</span></p></div>
       <div class="mini-stat"><p class="mini-stat-label">Estado TP</p><p class="mini-stat-value"><span class="status-pill ${tpPillClass(s)}">${esc(tpStatusLabel(s))}</span></p></div>
     </div>
@@ -1141,38 +1141,15 @@ document.getElementById("modal-overlay").addEventListener("click", e => {
 
 // ---------- Notas ----------
 
-const EXAMS = [
-  { key: "p1", label: "1er parcial", short: "1er parcial", tema: true },
-  { key: "r1", label: "Recuperatorio 1er parcial", short: "Recup. 1er", tema: false },
-  { key: "p2", label: "2do parcial", short: "2do parcial", tema: true },
-  { key: "r2", label: "Recuperatorio 2do parcial", short: "Recup. 2do", tema: false },
-  { key: "pi", label: "Proyecto integrador", short: "Integrador", tema: false },
-];
-
-// Notas que cuentan para el promedio: el recuperatorio reemplaza a la nota del parcial cuando existe
-const CUENTAN = [
-  { key: "p1", recup: "r1" },
-  { key: "p2", recup: "r2" },
-  { key: "pi", recup: null },
-];
-
-// Reglas de promocion de la materia
-const REGLAS = {
-  parcial: 8,      // nota minima en cada parcial para promocionar
-  prioridad: 7.5,  // 7,5 queda en prioridad: se le suma en el integrador para llegar a 8
-  recup: 9,        // en el recuperatorio hace falta 9 o 10; si no llega, va al final
-  integrador: 8,   // supuesto: el integrador tambien pide 8 o mas
-};
-
-// "ok" | "prioridad" | "recuperar" | "final" | null (sin nota)
-function estadoParcial(nota, recup) {
-  if (recup != null) return recup >= REGLAS.recup ? "ok" : "final";
-  if (nota == null) return null;
-  if (nota >= REGLAS.parcial) return "ok";
-  if (nota >= REGLAS.prioridad) return "prioridad";
-  return "recuperar";
+function exams() {
+  const c = academicSettings(), result = [];
+  for (let i = 1; i <= c.parciales; i++) {
+    result.push({key: `p${i}`, label: `Parcial ${i}`, short: `Parcial ${i}`});
+    if (c.recuperatorios) result.push({key: `r${i}`, label: `Recuperatorio ${i}`, short: `Recup. ${i}`});
+  }
+  if (c.integrador) result.push({key: "pi", label: "Proyecto integrador", short: "Integrador"});
+  return result;
 }
-
 
 function getGrade(exam, studentId) {
   const g = currentCourse().grades && currentCourse().grades[exam];
@@ -1192,18 +1169,20 @@ function setGrade(exam, studentId, patch) {
 function parseNota(text) {
   const t = String(text).trim().replace(",", ".");
   if (t === "") return null;
+  if (t.toLowerCase() === "ausente") return "ausente";
   const n = Number(t);
-  return Number.isFinite(n) && n >= 0 && n <= 10 ? n : undefined;
+  return Number.isFinite(n) && n >= 1 && n <= 10 ? n : undefined;
 }
 
 function fmtNota(n) {
   if (n == null) return "";
+  if (n === "ausente") return "Ausente";
   return (Math.round(n * 100) / 100).toString().replace(".", ",");
 }
 
 function notaClass(n) {
   if (n == null) return "";
-  return n >= 8 ? "hi" : n >= 6 ? "mid" : "low"; // mismos cortes de colores que la planilla
+  return typeof n === "number" && n >= academicSettings().minima ? "hi" : "low"; // mismos cortes de colores que la planilla
 }
 
 function notaClassOf(text) {
@@ -1220,46 +1199,18 @@ function gradeInfo(s) {
       if (day[s.id] === true) presentes++;
     }
   });
-  const notas = {};
-  EXAMS.forEach(e => { const g = getGrade(e.key, s.id); notas[e.key] = g && g.nota != null ? g.nota : null; });
-  const todas = EXAMS.map(e => notas[e.key]).filter(n => n != null); // cualquier nota cargada (para las alertas)
-  const efectiva = {};
-  CUENTAN.forEach(c => { efectiva[c.key] = c.recup && notas[c.recup] != null ? notas[c.recup] : notas[c.key]; });
-  const cargadas = CUENTAN.map(c => efectiva[c.key]).filter(n => n != null);
-  const promedio = cargadas.length ? cargadas.reduce((x, y) => x + y, 0) / cargadas.length : null;
-  const estados = {
-    p1: estadoParcial(notas.p1, notas.r1),
-    p2: estadoParcial(notas.p2, notas.r2),
-    pi: notas.pi == null ? null : notas.pi >= REGLAS.integrador ? "ok" : "final",
-  };
-  const lista = Object.values(estados).filter(Boolean);
-  const cat = !lista.length ? "sin_notas"
-    : lista.includes("final") ? "final"
-    : lista.includes("recuperar") ? "recuperar"
-    : lista.includes("prioridad") ? "prioridad" : "ok";
-  const completo = lista.length === 3;
-
-  let alerta = null;
-  if (todas.length) {
-    if (clases > 0 && presentes === 0) alerta = "Nunca asistio";
-    else if (s.status === "libre") alerta = `Libre por faltas (${s.faltas})`;
+  const c = academicSettings(), notas = {}, efectiva = {};
+  exams().forEach(e => { notas[e.key] = getGrade(e.key, s.id)?.nota ?? null; });
+  for (let i = 1; i <= c.parciales; i++) {
+    const r = notas[`r${i}`];
+    efectiva[`p${i}`] = c.recuperatorios && typeof r === "number" ? r : c.recuperatorios && r === "ausente" && notas[`p${i}`] == null ? "ausente" : notas[`p${i}`];
   }
-
-  let situacion, pill;
-  if (alerta) { situacion = "Revisar: " + alerta.toLowerCase(); pill = "libre"; }
-  else if (s.status === "libre") { situacion = "Libre"; pill = "libre"; }
-  else if (cat === "final") { situacion = "Va al final"; pill = "final"; }
-  else if (cat === "recuperar") { situacion = "Debe recuperatorio"; pill = "riesgo"; }
-  else if (cat === "prioridad") { situacion = "Prioridad (7,5)"; pill = "info"; }
-  else if (cat === "ok") {
-    pill = "al_dia";
-    if (completo) situacion = "Promociona";
-    else if (estados.p1 && !estados.p2) situacion = "1er parcial aprobado";
-    else if (estados.p1 && estados.p2) situacion = "Falta integrador";
-    else situacion = "Van bien";
-  } else { situacion = "Sin notas"; pill = ""; }
-
-  return { clases, presentes, notas, efectiva, estados, cat, promedio, completo, alerta, situacion, pill };
+  if (c.integrador) efectiva.pi = notas.pi;
+  const values = Object.values(efectiva);
+  const alerta = c.asistencia && s.faltas >= c.faltas ? `Libre por faltas (${s.faltas})` : null;
+  const cat = alerta || values.some(n => n === "ausente" || (typeof n === "number" && n < c.minima)) ? "libre"
+    : values.length && values.every(n => typeof n === "number" && n >= c.minima) ? "regular" : "sin_notas";
+  return { clases, presentes, notas, efectiva, cat, alerta, situacion: cat === "regular" ? "Regular" : cat === "libre" ? "Libre" : "—", pill: cat === "regular" ? "al_dia" : cat === "libre" ? "libre" : "" };
 }
 
 function gradeSituationCells(gi) {
@@ -1289,33 +1240,17 @@ function renderNotas() {
 // Alertas y tarjetas de arriba (se refrescan al cargar una nota sin repintar la tabla, para no perder el foco)
 function renderNotasSummary() {
   const all = studentsWithInfo().map(s => ({ s, gi: gradeInfo(s) }));
-  const alertas = all.filter(x => x.gi.alerta);
-  const box = document.getElementById("notas-alertas");
-  box.innerHTML = alertas.length
-    ? `<div class="notas-alert"><strong>${alertas.length} alumno${alertas.length === 1 ? "" : "s"} con nota pero sin asistencia que la respalde</strong><ul>${alertas.map(({ s, gi }) =>
-        `<li>${esc(s.name)} &mdash; ${esc(gi.alerta)} (${EXAMS.filter(e => gi.notas[e.key] != null).map(e => `${e.short}: ${fmtNota(gi.notas[e.key])}`).join(", ")})</li>`).join("")}</ul></div>`
-    : (all.some(x => x.gi.promedio != null) ? '<div class="notas-alert ok"><strong>Sin alertas</strong>Todos los alumnos con nota tienen asistencia que la respalda.</div>' : "");
-
+  document.getElementById("notas-alertas").innerHTML = "";
   const count = c => all.filter(x => x.gi.cat === c).length;
   document.getElementById("notas-stats").innerHTML = `
-    <div class="stat-card success" data-idx="01"><div><p class="stat-label">Van bien</p><p class="stat-value">${count("ok")}</p></div></div>
-    <div class="stat-card" data-idx="02"><div><p class="stat-label">Prioridad 7,5</p><p class="stat-value">${count("prioridad")}</p></div></div>
-    <div class="stat-card warn" data-idx="03"><div><p class="stat-label">Deben recuperatorio</p><p class="stat-value">${count("recuperar")}</p></div></div>
-    <div class="stat-card danger" data-idx="04"><div><p class="stat-label">Van al final</p><p class="stat-value">${count("final")}</p></div></div>
-  `;
+    <div class="stat-card success"><div><p class="stat-label">Regulares</p><p class="stat-value">${count("regular")}</p></div></div>
+    <div class="stat-card danger"><div><p class="stat-label">Libres</p><p class="stat-value">${count("libre")}</p></div></div>
+    <div class="stat-card"><div><p class="stat-label">Sin condición</p><p class="stat-value">${count("sin_notas")}</p></div></div>`;
 }
 
-function gradeInputHtml(s, exam, withTema = true) {
-  const g = getGrade(exam.key, s.id);
-  const nota = g && g.nota != null ? g.nota : null;
-  const tema = g && g.tema ? g.tema : "";
-  const temaSel = exam.tema && withTema ? `<select class="tema-select" title="Tema del examen" onchange="onTemaChange('${exam.key}', ${s.id}, this.value)">
-      ${["", "A", "B", "C"].map(t => `<option value="${t}" ${t === tema ? "selected" : ""}>${t || "Tema"}</option>`).join("")}
-    </select>` : "";
-  return `<div class="nota-cell">${temaSel}
-    <input class="nota-input ${notaClass(nota)}" inputmode="decimal" value="${fmtNota(nota)}" placeholder="&mdash;" aria-label="${esc(exam.label)} de ${esc(s.name)}"
-      onchange="onNotaChange('${exam.key}', ${s.id}, this)" oninput="this.className='nota-input ' + notaClassOf(this.value)">
-  </div>`;
+function gradeInputHtml(s, exam) {
+  const nota = getGrade(exam.key, s.id)?.nota ?? null;
+  return `<div class="nota-cell"><input class="nota-input ${notaClass(nota)}" value="${fmtNota(nota)}" placeholder="&mdash;" title="Nota de 1 a 10 o Ausente" aria-label="${esc(exam.label)} de ${esc(s.name)}" onchange="onNotaChange('${exam.key}', ${s.id}, this)" oninput="this.className='nota-input ' + notaClassOf(this.value)"></div>`;
 }
 
 function gradeCellHtml(s, exam, withTema = true) {
@@ -1335,7 +1270,7 @@ function notaCardHtml(s, gi) {
     </div>
     <p class="nota-card-sub"><span class="asist-mini">Vino ${gi.presentes}/${gi.clases}</span> <span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"}</span></p>
     <div class="nota-card-grid">
-      ${EXAMS.map(e => `<div class="nota-card-exam ${e.key === "pi" ? "solo" : ""}"><p class="nota-card-label">${e.short}</p>${gradeInputHtml(s, e)}</div>`).join("")}
+      ${exams().map(e => `<div class="nota-card-exam ${e.key === "pi" ? "solo" : ""}"><p class="nota-card-label">${e.short}</p>${gradeInputHtml(s, e)}</div>`).join("")}
     </div>
   </div>`;
 }
@@ -1353,7 +1288,7 @@ function renderNotasTable() {
 
   let html = `<table><thead><tr>
     <th>Alumno</th><th class="text-center">Asistencia</th>
-    ${EXAMS.map(e => `<th class="text-center">${e.short}</th>`).join("")}
+    ${exams().map(e => `<th class="text-center">${e.short}</th>`).join("")}
     <th class="text-center">Situacion</th>
   </tr></thead><tbody>`;
   rows.forEach(({ s, gi }) => {
@@ -1361,7 +1296,7 @@ function renderNotasTable() {
     html += `<tr id="nota-row-${s.id}" class="${gi.alerta ? "row-alerta" : ""}">
       <td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
       <td class="text-center"><span class="asist-mini" title="Clases a las que vino / clases registradas">${gi.presentes}/${gi.clases}</span> <span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"}</span></td>
-      ${EXAMS.map(e => gradeCellHtml(s, e)).join("")}
+      ${exams().map(e => gradeCellHtml(s, e)).join("")}
       <td class="text-center" data-role="sit">${cells.sit}</td>
     </tr>`;
   });
@@ -1384,7 +1319,7 @@ function refreshNotaRow(studentId) {
 function onNotaChange(exam, studentId, el) {
   const nota = parseNota(el.value);
   if (nota === undefined) {
-    showToast("La nota tiene que ser un numero entre 0 y 10", "error");
+    showToast("Ingresá una nota de 1 a 10 o Ausente", "error");
     const g = getGrade(exam, studentId);
     const prev = g ? g.nota : null;
     el.value = fmtNota(prev);
@@ -1409,10 +1344,10 @@ document.getElementById("notas-filter").addEventListener("change", renderNotasTa
 // Bloque de notas para la ficha del alumno
 function profileGradesHtml(s) {
   const gi = gradeInfo(s);
-  const lines = EXAMS.map(e => {
+  const lines = exams().map(e => {
     const g = getGrade(e.key, s.id);
-    const tema = g && g.tema ? ` <span class="muted small">(Tema ${esc(g.tema)})</span>` : "";
-    return `<div class="grade-line"><span>${e.label}${tema}</span><strong>${gi.notas[e.key] == null ? '<span class="muted">sin cargar</span>' : fmtNota(gi.notas[e.key])}</strong></div>`;
+  
+    return `<div class="grade-line"><span>${e.label}</span><strong>${gi.notas[e.key] == null ? '<span class="muted">sin cargar</span>' : fmtNota(gi.notas[e.key])}</strong></div>`;
   }).join("");
   return `
     <p style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-secondary); margin: 0 0 9px;">Notas</p>
@@ -1429,6 +1364,7 @@ function renderCourseSelect() {
   const current = data.courses.find(c => c.id === data.currentCourseId);
   document.getElementById("course-current-name").textContent = current ? current.name : "Curso";
   renderCourseDropdownList();
+  document.querySelector(".limit-badge").textContent = attendanceLimitLabel();
 }
 
 function renderCourseDropdownList() {
@@ -1501,6 +1437,7 @@ function renderCourseManagerContent() {
     <p style="font-family: var(--font-display); font-weight:700; font-size:16px; margin:0 0 4px;">Mis cursos</p>
     <p class="muted small" style="margin:0 0 16px;">Cada curso tiene sus propios alumnos, grupos, asistencia y TPs.</p>
 
+    <button class="btn btn-accent" style="margin-bottom:16px" onclick="openAcademicSettings()">Configuración académica del curso actual</button>
     <div id="course-manager-list" style="display:flex; flex-direction:column; gap:9px; margin-bottom:20px;"></div>
 
     <p style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-secondary); margin: 0 0 9px;">Agregar curso nuevo</p>
@@ -1610,3 +1547,23 @@ async function deleteCourse(id) {
 // ---------- Init ----------
 // El arranque real pasa por auth.onAuthStateChanged (ver arriba):
 // muestra el login o carga los datos y recien ahi pinta el panel.
+function openAcademicSettings() {
+  const c = academicSettings();
+  document.getElementById("modal-content").innerHTML = `<button class="modal-close" onclick="closeModal()">Cerrar</button><h2>Configuración académica</h2><p class="muted small">${esc(data.courses.find(x=>x.id===data.currentCourseId).name)}</p>
+  <div style="display:grid;gap:12px;margin:16px 0">
+  <label>Cantidad de parciales <input id="cfg-p" class="input-inline" type="number" min="0" max="10" value="${c.parciales}"></label>
+  <label><input id="cfg-r" type="checkbox" ${c.recuperatorios?'checked':''}> Habilitar recuperatorios</label>
+  <label><input id="cfg-i" type="checkbox" ${c.integrador?'checked':''}> Habilitar integrador</label>
+  <label>Nota mínima de regularización <input id="cfg-n" class="input-inline" type="number" min="1" max="10" step="0.1" value="${c.minima}"></label>
+  <label><input id="cfg-a" type="checkbox" ${c.asistencia?'checked':''}> Exigir asistencia para regularizar</label>
+  <label>Queda libre al alcanzar <input id="cfg-f" class="input-inline" type="number" min="1" value="${c.faltas}"> faltas</label>
+  <p class="muted small">Las evaluaciones desactivadas se ocultan sin borrar sus notas.</p>
+  <button class="btn btn-accent" onclick="saveAcademicSettings()">Guardar configuración</button></div>`;
+}
+function saveAcademicSettings() {
+  const el = id => document.getElementById(id);
+  const p = Number(el("cfg-p").value), n = Number(el("cfg-n").value), f = Number(el("cfg-f").value);
+  if (!el("cfg-p").value || !Number.isInteger(p) || p<0 || p>10 || !Number.isFinite(n) || n<1 || n>10 || !Number.isInteger(f) || f<1) { showToast("Revisá los valores de configuración", "error"); return; }
+  currentCourse().academicSettings = {parciales:p, minima:n, faltas:f, recuperatorios:el("cfg-r").checked, integrador:el("cfg-i").checked, asistencia:el("cfg-a").checked};
+  saveData(); closeModal(); renderCourseSelect(); switchView(view); showToast("Configuración guardada", "success");
+}
