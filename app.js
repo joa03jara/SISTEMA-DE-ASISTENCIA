@@ -70,7 +70,7 @@ function migrateLegacyLocalData() {
 
 let data = null;
 let currentUser = null;
-let view = "panel";
+let view = "alumnos";
 let selectedPick = [];
 window.getSelectedPick = () => selectedPick; // util interno, no afecta la app
 
@@ -330,16 +330,17 @@ document.getElementById("sidebar-backdrop").addEventListener("click", closeMobil
 
 const titles = {
   panel: ["Resumen del curso", "A quien tenes que prestarle atencion hoy"],
-  alumnos: ["Alumnos", "Listado del curso: agregar, ver grupo y eliminar"],
+  alumnos: ["Alumnos", "Registro, calificaciones y seguimiento del curso"],
   asistencia: ["Asistencia", "Tomar lista por fecha y ver el historial"],
-  tps: ["Trabajos practicos", "Marca entregas por grupo o individuales"],
+  tps: ["Actividades", "Marca entregas por grupo o individuales"],
   notas: ["Notas", "Cargar parciales y proyecto integrador"],
-  grupos: ["Grupos", "Arma y edita los grupos del curso"],
+  grupos: ["Actividades", "Arma y edita los grupos del curso"],
 };
 
 function switchView(v) {
+  if (v === "panel" || v === "notas") v = "alumnos";
   view = v;
-  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === (v === "grupos" ? "tps" : v)));
   document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
   document.getElementById(`view-${v}`).classList.remove("hidden");
   document.getElementById("view-title").textContent = titles[v][0];
@@ -443,21 +444,8 @@ function renderPanelTable(students) {
 // ---------- Alumnos ----------
 
 function renderStudentsTable() {
-  const students = studentsWithInfo();
-  const reg = students.filter(s => gradeInfo(s).cat === "regular").length;
-  document.getElementById("student-stats").innerHTML = `<div class="stat-card"><div><p class="stat-label">Total de alumnos</p><p class="stat-value">${students.length}</p></div></div><div class="stat-card success"><div><p class="stat-label">Regulares</p><p class="stat-value">${reg}</p></div></div><div class="stat-card danger"><div><p class="stat-label">Libres</p><p class="stat-value">${students.length-reg}</p></div></div>`;
-  let html = `<table><thead><tr>
-    <th>Alumno</th><th>Grupo</th><th>Condición</th><th></th>
-  </tr></thead><tbody>`;
-  students.forEach(s => {
-    html += `<tr>
-      <td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
-      <td>${esc(s.group_name || "Individual")}</td><td>${gradeSituationCells(gradeInfo(s)).sit}</td>
-      <td class="text-center"><button class="link-btn" onclick="deleteStudent(${s.id})">${ICON_TRASH} Eliminar</button></td>
-    </tr>`;
-  });
-  html += "</tbody></table>";
-  document.getElementById("table-alumnos").innerHTML = students.length ? html : emptyState("Agrega tu primer alumno con el boton de arriba.");
+  renderNotasSummary();
+  renderNotasTable();
 }
 
 document.getElementById("btn-add-student").addEventListener("click", debounceClick(() => {
@@ -1242,7 +1230,7 @@ function renderNotasSummary() {
   const all = studentsWithInfo().map(s => ({ s, gi: gradeInfo(s) }));
   document.getElementById("notas-alertas").innerHTML = "";
   const count = c => all.filter(x => x.gi.cat === c).length;
-  document.getElementById("notas-stats").innerHTML = `
+  document.getElementById("student-stats").innerHTML = `
     <div class="stat-card success"><div><p class="stat-label">Regulares</p><p class="stat-value">${count("regular")}</p></div></div>
     <div class="stat-card danger"><div><p class="stat-label">Libres</p><p class="stat-value">${count("libre")}</p></div></div>
     <div class="stat-card"><div><p class="stat-label">Alumnos</p><p class="stat-value">${all.length}</p></div></div>`;
@@ -1259,7 +1247,7 @@ function gradeCellHtml(s, exam, withTema = true) {
 
 // En tablet y celular cada alumno es una tarjeta (la tabla no entra); en PC sigue la tabla
 const notasCompact = window.matchMedia("(max-width: 900px)");
-notasCompact.addEventListener("change", () => { if (view === "notas") renderNotasTable(); });
+notasCompact.addEventListener("change", () => { if (view === "alumnos") renderNotasTable(); });
 
 function notaCardHtml(s, gi) {
   const cells = gradeSituationCells(gi);
@@ -1268,7 +1256,8 @@ function notaCardHtml(s, gi) {
       <div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div>
       <span data-role="sit">${cells.sit}</span>
     </div>
-    <p class="nota-card-sub"><span class="asist-mini">Vino ${gi.presentes}/${gi.clases}</span> <span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"}</span></p>
+    <p class="nota-card-sub">TP: ${s.tpDone}/${s.tpTotal} · <span class="asist-mini">Vino ${gi.presentes}/${gi.clases}</span> <span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"}</span></p>
+    <div class="roster-card-actions"><button class="link-btn" onclick="editRosterName(${s.id})">Editar</button><button class="link-btn" onclick="deleteStudent(${s.id})">Eliminar</button></div>
     <div class="nota-card-grid">
       ${exams().map(e => `<div class="nota-card-exam ${e.key === "pi" ? "solo" : ""}"><p class="nota-card-label">${e.short}</p>${gradeInputHtml(s, e)}</div>`).join("")}
     </div>
@@ -1276,7 +1265,7 @@ function notaCardHtml(s, gi) {
 }
 
 function renderNotasTable() {
-  const container = document.getElementById("table-notas");
+  const container = document.getElementById("table-alumnos");
   if (!currentCourse().students.length) { container.innerHTML = emptyState("Todavia no cargaste alumnos. Anda a la seccion Alumnos para empezar."); return; }
   const rows = notasRows();
   if (!rows.length) { container.innerHTML = emptyState("No hay alumnos que coincidan con el filtro."); return; }
@@ -1287,17 +1276,17 @@ function renderNotasTable() {
   }
 
   let html = `<table><thead><tr>
-    <th>Alumno</th><th class="text-center">Asistencia</th>
+    <th>Alumno</th><th class="text-center">Faltas</th><th class="text-center">TP</th>
     ${exams().map(e => `<th class="text-center">${e.short}</th>`).join("")}
-    <th class="text-center">Situacion</th>
+    <th class="text-center">Condición</th><th>Acciones</th>
   </tr></thead><tbody>`;
   rows.forEach(({ s, gi }) => {
     const cells = gradeSituationCells(gi);
     html += `<tr id="nota-row-${s.id}" class="${gi.alerta ? "row-alerta" : ""}">
       <td><div class="name-cell" onclick="openProfile(${s.id})"><div class="avatar ${s.status}">${initials(s.name)}</div>${esc(s.name)}</div></td>
-      <td class="text-center"><span class="asist-mini" title="Clases a las que vino / clases registradas">${gi.presentes}/${gi.clases}</span> <span class="status-pill ${s.status}">${s.faltas} falta${s.faltas === 1 ? "" : "s"}</span></td>
+      <td class="text-center">${s.faltas}</td><td class="text-center">${s.tpDone}/${s.tpTotal}</td>
       ${exams().map(e => gradeCellHtml(s, e)).join("")}
-      <td class="text-center" data-role="sit">${cells.sit}</td>
+      <td class="text-center" data-role="sit">${cells.sit}</td><td><button class="link-btn" onclick="editRosterName(${s.id})">Editar</button> <button class="link-btn" onclick="deleteStudent(${s.id})">${ICON_TRASH} Eliminar</button></td>
     </tr>`;
   });
   html += "</tbody></table>";
@@ -1330,7 +1319,7 @@ function onNotaChange(exam, studentId, el) {
   saveData();
   el.value = fmtNota(nota);
   refreshNotaRow(studentId);
-  if (view === "notas") renderNotasSummary();
+  if (view === "alumnos") renderNotasSummary();
 }
 
 function onTemaChange(exam, studentId, tema) {
@@ -1579,4 +1568,14 @@ async function saveAcademicSettings() {
   } catch (error) {
     showToast("No se pudo confirmar el guardado. Revisá la conexión e intentá nuevamente.", "error");
   } finally { if (button) button.disabled = false; }
+}
+
+function editRosterName(id) {
+  const student = currentCourse().students.find(s => s.id === id);
+  if (!student) return;
+  const value = prompt("Apellido y nombre del alumno", student.name);
+  if (value === null || !value.trim()) return;
+  const name = value.trim();
+  if (currentCourse().students.some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) { showToast("Ya existe un alumno con ese nombre", "error"); return; }
+  student.name = name; saveData(); renderStudentsTable();
 }
