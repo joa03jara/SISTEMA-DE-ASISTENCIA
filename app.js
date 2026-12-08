@@ -1550,16 +1550,19 @@ async function deleteCourse(id) {
 function openAcademicSettings() {
   closeMobileMenu();
   const c = academicSettings();
-  document.getElementById("modal-content").innerHTML = `<button class="modal-close" onclick="closeModal()">Cerrar</button><h2>Configuración académica</h2><p class="muted small">${esc(data.courses.find(x=>x.id===data.currentCourseId).name)}</p>
-  <div style="display:grid;gap:12px;margin:16px 0">
-  <label>Cantidad de parciales <input id="cfg-p" class="input-inline" type="number" min="0" max="10" value="${c.parciales}"></label>
-  <label><input id="cfg-r" type="checkbox" ${c.recuperatorios?'checked':''}> Habilitar recuperatorios</label>
-  <label><input id="cfg-i" type="checkbox" ${c.integrador?'checked':''}> Habilitar integrador</label>
-  <label>Nota mínima de regularización <input id="cfg-n" class="input-inline" type="number" min="1" max="10" step="0.1" value="${c.minima}"></label>
-  <label><input id="cfg-a" type="checkbox" ${c.asistencia?'checked':''}> Exigir asistencia para regularizar</label>
-  <label>Queda libre al alcanzar <input id="cfg-f" class="input-inline" type="number" min="1" value="${c.faltas}"> faltas</label>
-  <p class="muted small">Las evaluaciones desactivadas se ocultan sin borrar sus notas.</p>
-  <button class="btn btn-accent" onclick="saveAcademicSettings()">Guardar configuración</button></div>`;
+  document.getElementById("modal-content").innerHTML = `<div class="academic-panel">
+    <header class="academic-header"><span class="academic-kicker">AJUSTES DEL CURSO</span><button type="button" class="academic-close" aria-label="Cerrar configuración" onclick="closeModal()">×</button><h2>Configuración académica</h2><p>${esc(data.courses.find(x=>x.id===data.currentCourseId).name)}</p></header>
+    <div class="academic-body">
+      <section class="academic-section"><h3>Evaluaciones</h3><p class="academic-description">Definí cómo se evalúa la materia.</p>
+      <label class="academic-field" for="cfg-p"><span>Cantidad de parciales<small>De 0 a 10 evaluaciones</small></span><input id="cfg-p" type="number" inputmode="numeric" min="0" max="10" value="${c.parciales}"></label>
+      <label class="academic-field"><span>Recuperatorios<small>Una instancia por parcial</small></span><input class="academic-switch" id="cfg-r" type="checkbox" ${c.recuperatorios?'checked':''}></label>
+      <label class="academic-field"><span>Proyecto integrador</span><input class="academic-switch" id="cfg-i" type="checkbox" ${c.integrador?'checked':''}></label>
+      <label class="academic-field" for="cfg-n"><span>Nota mínima<small>Para regularizar la materia</small></span><input id="cfg-n" type="number" inputmode="decimal" min="1" max="10" step="0.1" value="${c.minima}"></label></section>
+      <section class="academic-section"><h3>Asistencia</h3><label class="academic-field"><span>Asistencia obligatoria<small>Validar faltas para regularizar</small></span><input class="academic-switch" id="cfg-a" type="checkbox" ${c.asistencia?'checked':''}></label>
+      <label class="academic-field" id="cfg-f-row" for="cfg-f" ${c.asistencia?'':'hidden'}><span>Límite de faltas<small>Queda libre al alcanzar este número</small></span><input id="cfg-f" type="number" inputmode="numeric" min="1" value="${c.faltas}"></label></section>
+      <p class="academic-note">Las evaluaciones desactivadas se ocultan sin borrar sus notas.</p>
+    </div><footer class="academic-footer"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn btn-accent" onclick="saveAcademicSettings()">Guardar configuración</button></footer></div>`;
+  document.getElementById("cfg-a").addEventListener("change", e => { document.getElementById("cfg-f-row").hidden = !e.target.checked; });
   document.getElementById("modal-overlay").classList.remove("hidden");
 }
 async function saveAcademicSettings() {
